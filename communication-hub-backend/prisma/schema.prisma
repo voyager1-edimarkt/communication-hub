@@ -1,0 +1,175 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Workspace {
+  id        String   @id @default(uuid())
+  name      String
+  domain    String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users                WorkspaceUser[]
+  microsoftConnections MicrosoftTenantConnection[]
+  mailboxes            Mailbox[]
+  companies            Company[]
+  contacts             Contact[]
+  activities           Activity[]
+}
+
+model WorkspaceUser {
+  id          String   @id @default(uuid())
+  workspaceId String
+  email       String
+  name        String?
+  role        String   @default("admin")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@unique([workspaceId, email])
+}
+
+enum MicrosoftTenantConnectionStatus {
+  PENDING
+  CONNECTED
+  FAILED
+  DISCONNECTED
+}
+
+model MicrosoftTenantConnection {
+  id             String                          @id @default(uuid())
+  workspaceId    String
+  tenantId       String?
+  tenantName     String?
+  status         MicrosoftTenantConnectionStatus @default(PENDING)
+  accessToken    String?
+  refreshToken   String?
+  tokenExpiresAt DateTime?
+  connectedAt    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+}
+
+model Mailbox {
+  id                   String    @id @default(uuid())
+  workspaceId          String
+  microsoftUserId      String?
+  email                String
+  displayName          String?
+  syncEnabled          Boolean   @default(true)
+  lastEmailSyncedAt    DateTime?
+  lastCalendarSyncedAt DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id])
+  activities Activity[]
+
+  @@unique([workspaceId, email])
+}
+
+model Company {
+  id          String   @id @default(uuid())
+  workspaceId String
+  name        String?
+  domain      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id])
+  contacts   Contact[]
+  activities Activity[]
+
+  @@unique([workspaceId, domain])
+}
+
+model Contact {
+  id          String   @id @default(uuid())
+  workspaceId String
+  companyId   String?
+  name        String?
+  email       String
+  domain      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
+  company   Company?  @relation(fields: [companyId], references: [id])
+
+  @@unique([workspaceId, email])
+}
+
+model Activity {
+  id             String   @id @default(uuid())
+  workspaceId    String
+  mailboxId      String?
+  companyId      String?
+  source         String
+  sourceId       String
+  sourceThreadId String?
+  type           String
+  title          String?
+  bodyPreview    String?
+  bodyText       String?
+  occurredAt     DateTime
+  rawJson        Json?
+  webLink        String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
+  mailbox   Mailbox?  @relation(fields: [mailboxId], references: [id])
+  company   Company?  @relation(fields: [companyId], references: [id])
+
+  attachments  Attachment[]
+  participants ActivityParticipant[]
+
+  @@unique([workspaceId, source, sourceId])
+}
+
+model ActivityParticipant {
+  id         String   @id @default(uuid())
+  activityId String
+  name       String?
+  email      String?
+  role       String
+  createdAt  DateTime @default(now())
+
+  activity Activity @relation(fields: [activityId], references: [id])
+}
+
+model Attachment {
+  id               String   @id @default(uuid())
+  activityId       String
+  source           String
+  sourceId         String
+  fileName         String?
+  mimeType         String?
+  sizeBytes        Int?
+  storagePath      String?
+  extractedText    String?
+  extractionStatus String   @default("pending")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  activity Activity @relation(fields: [activityId], references: [id])
+
+  @@unique([source, sourceId])
+}
